@@ -54,6 +54,7 @@ import (
 	"net/url"
 	"sort"
 	"sync"
+	"time"
 
 	"github.com/infobloxopen/hotload/logger"
 )
@@ -194,6 +195,8 @@ type chanGroup struct {
 	log       logger.Logger
 }
 
+var testDeadlockMode bool // DEADLOCK_TEST: Enable sleeps for testing
+
 // monitor the location for changes
 func (cg *chanGroup) run() {
 	for {
@@ -215,7 +218,16 @@ func (cg *chanGroup) run() {
 
 func (cg *chanGroup) valueChanged(v string) {
 	cg.mu.Lock()
-	defer cg.mu.Unlock()
+	fmt.Printf("[DEBUG %s] Password Reset: valueChanged() :: cg.mu.Lock\n", time.Now().Format("15:04:05.000"))
+	// DEADLOCK Simulation: Wait for Close() to acquire c.mu
+	fmt.Printf("testDeadlockMode: %v\n", testDeadlockMode)
+	if testDeadlockMode {
+		time.Sleep(5 * time.Second)
+	}
+	defer func() {
+		cg.mu.Unlock()
+		fmt.Printf("[DEBUG %s] Password Reset: valueChanged() :: cg.mu.Unlock\n", time.Now().Format("15:04:05.000"))
+	}()
 	cg.cancel()
 	cg.ctx, cg.cancel = context.WithCancel(cg.parentCtx)
 	cg.resetConnections()
@@ -275,7 +287,14 @@ func (cg *chanGroup) Open() (driver.Conn, error) {
 
 func (cg *chanGroup) remove(conn *managedConn) {
 	cg.mu.Lock()
-	defer cg.mu.Unlock()
+	fmt.Printf("[DEBUG %s] Commit: remove() :: cg.mu.Lock\n", time.Now().Format("15:04:05.000"))
+	defer func() {
+		if testDeadlockMode {
+			time.Sleep(1000 * time.Millisecond)
+		}
+		cg.mu.Unlock()
+		fmt.Printf("[DEBUG %s] Commit: remove() :: cg.mu.Unlock\n", time.Now().Format("15:04:05.000"))
+	}()
 	for i, c := range cg.conns {
 		if c == conn {
 			cg.conns = append(cg.conns[:i], cg.conns[i+1:]...)

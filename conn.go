@@ -5,7 +5,9 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
+	"fmt"
 	"sync"
+	"time"
 )
 
 // managedConn wraps a sql/driver.Conn so that it can be closed by
@@ -173,7 +175,11 @@ func (c *managedConn) ResetSession(ctx context.Context) error {
 
 func (c *managedConn) Close() error {
 	c.mu.Lock()
-	defer c.mu.Unlock()
+	fmt.Printf("[DEBUG %s] Commit: Close(): c.mu.Lock\n", time.Now().Format("15:04:05.000"))
+	defer func() {
+		c.mu.Unlock()
+		fmt.Printf("[DEBUG %s] Commit: Close(): c.mu.Unlock\n", time.Now().Format("15:04:05.000"))
+	}()
 	err := c.close()
 
 	if err == nil {
@@ -198,7 +204,14 @@ func (c *managedConn) GetReset() bool {
 
 func (c *managedConn) Reset(v bool) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
+	fmt.Printf("[DEBUG %s] Password Reset: Reset() :: c.mu.Lock\n", time.Now().Format("15:04:05.000"))
+	defer func() {
+		if testDeadlockMode {
+			time.Sleep(1000 * time.Millisecond)
+		}
+		c.mu.Unlock()
+		fmt.Printf("[DEBUG %s] Password Reset: Reset() :: c.mu.Unlock\n", time.Now().Format("15:04:05.000"))
+	}()
 	c.reset = v
 }
 
